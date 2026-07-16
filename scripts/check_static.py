@@ -132,6 +132,19 @@ def check(root: Path) -> list[str]:
                 errors.append(f"manifest icon is missing: {src}")
 
     worker = worker_path.read_text(encoding="utf-8")
+    if not re.search(
+        r'if\s*\(\s*e\.request\.mode\s*===\s*["\']navigate["\']\s*\)'
+        r'\s*return\s+caches\.match\(\s*["\']\./index\.html["\']\s*\)',
+        worker,
+    ):
+        errors.append("sw.js must limit the index fallback to navigation requests")
+    if len(re.findall(r'caches\.match\(\s*["\']\./index\.html["\']\s*\)', worker)) != 1:
+        errors.append("sw.js must declare exactly one guarded index fallback")
+    if not re.search(
+        r'response\.status\s*===\s*200\s*\|\|\s*response\.type\s*===\s*["\']opaque["\']',
+        worker,
+    ):
+        errors.append("sw.js must not runtime-cache failed HTTP responses")
     match = re.search(r"\bconst\s+A\s*=\s*(\[.*?\])\s*;", worker, re.DOTALL)
     if not match:
         errors.append("sw.js must declare its precache list as const A=[...]")
