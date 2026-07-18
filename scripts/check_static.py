@@ -20,7 +20,7 @@ class IndexParser(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
         self.references: list[tuple[str, str, str | None]] = []
-        self.page_links: list[tuple[str, str | None]] = []
+        self.page_links: list[tuple[str, str | None, dict[str, str | None]]] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = dict(attrs)
@@ -30,7 +30,7 @@ class IndexParser(HTMLParser):
             if value:
                 self.references.append((tag, value, offline))
                 if tag == "a" and attribute == "href":
-                    self.page_links.append((value, offline))
+                    self.page_links.append((value, offline, values))
 
 
 def local_path(url: str) -> str | None:
@@ -177,7 +177,12 @@ def check(root: Path) -> list[str]:
         errors.append(f"sw.js has duplicate precache entries: {', '.join(duplicates)}")
 
     precache_set = set(precache)
-    for url, offline in parser.page_links:
+    runtime_message_markers = {
+        "data-ar": "أول مرة",
+        "data-en": "once",
+        "data-fr": "première",
+    }
+    for url, offline, attrs in parser.page_links:
         path = local_path(url)
         if path is None or Path(path).suffix.lower() != ".html":
             continue
@@ -187,6 +192,13 @@ def check(root: Path) -> list[str]:
             )
         if offline not in (None, "runtime"):
             errors.append(f"index page {url} has unsupported data-offline value: {offline}")
+        if offline == "runtime":
+            for attribute, marker in runtime_message_markers.items():
+                message = attrs.get(attribute) or ""
+                if marker.casefold() not in message.casefold():
+                    errors.append(
+                        f"runtime-only page {url} must explain its first online visit in {attribute}"
+                    )
 
     routes = sorted(index_refs | manifest_refs | precache_set | {"sw.js"})
     class QuietHandler(http.server.SimpleHTTPRequestHandler):
