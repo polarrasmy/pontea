@@ -145,6 +145,12 @@ def check(root: Path) -> list[str]:
         worker,
     ):
         errors.append("sw.js must not runtime-cache failed HTTP responses")
+    if not re.search(r'\bvar\s+refresh\s*=\s*fetch\(e\.request\)', worker):
+        errors.append("sw.js must start one network refresh for GET requests")
+    if not re.search(r'e\.waitUntil\(refresh\.catch\(function\(\)\{\}\)\)', worker):
+        errors.append("sw.js must keep background cache refreshes alive")
+    if not re.search(r'if\s*\(cached\)\s*return\s+cached\s*;\s*return\s+refresh\.catch', worker):
+        errors.append("sw.js must serve cached responses while refreshing them")
     match = re.search(r"\bconst\s+A\s*=\s*(\[.*?\])\s*;", worker, re.DOTALL)
     if not match:
         errors.append("sw.js must declare its precache list as const A=[...]")
